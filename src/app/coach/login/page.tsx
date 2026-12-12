@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sparkles, ShieldAlert, LogOut, ArrowRight } from "lucide-react";
+import { Sparkles, ShieldAlert, LogOut, ArrowRight, Check, Crown, Lock } from "lucide-react";
 import { useCoachStore } from "@/context/CoachStore";
 import { api } from "@/lib/api";
 import { NicheId } from "@/types/coach";
@@ -113,22 +113,26 @@ export default function CoachLoginPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFB] flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center space-y-2">
+      <div className="w-full max-w-xl space-y-6">
+        <div className="text-center space-y-2 max-w-md mx-auto">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
             <Sparkles className="h-5 w-5" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {mode === "register" ? "Set Up Your Coach Account" : "Coach Login"}
+            {mode === "register" ? "Create Free Coach Account" : "Coach Login"}
           </h1>
           <p className="text-sm text-slate-500">
-            {hasCoach === false
-              ? "Welcome! Create your coach account to start onboarding real clients."
-              : "Sign in to manage your clients, plans, and daily food logs."}
+            {mode === "register" || hasCoach === false
+              ? "Anyone with an email can sign up instantly — no approval required."
+              : "Sign in or register free with your email — instant access, no approval needed."}
           </p>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+            <Check className="h-3 w-3" />
+            Open Instant Registration · Starts on Freemium (₹0/mo)
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-5">
+        <div className="max-w-md mx-auto rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-5">
           <div className="flex rounded-xl bg-slate-100 p-1">
             <button
               type="button"
@@ -262,9 +266,51 @@ export default function CoachLoginPage() {
                 ? "Please wait..."
                 : mode === "login"
                   ? "Sign In to Coach Dashboard"
-                  : "Create Coach Account"}
+                  : "Register Free & Open Dashboard"}
             </button>
           </form>
+        </div>
+
+        {/* Upfront Freemium & Paid Pricing Summary */}
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <Crown className="h-4 w-4 text-indigo-600" />
+              Freemium &amp; Coach Plans
+            </div>
+            <span className="text-[11px] font-medium text-slate-500">
+              Upgrade anytime
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1">
+              <p className="font-bold text-slate-900">Freemium · ₹0/mo</p>
+              <p className="font-semibold text-slate-700">Max 2 clients</p>
+              <p className="text-[11px] text-slate-500 leading-snug">
+                1 basic plan, weekly tracking &amp; text chat.{" "}
+                <span className="inline-flex items-center gap-0.5 text-amber-700 font-medium">
+                  <Lock className="h-2.5 w-2.5" /> Premium locked
+                </span>
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-1">
+              <p className="font-bold text-indigo-950">Pro · ₹250/mo</p>
+              <p className="font-semibold text-indigo-700">Up to 20 clients</p>
+              <p className="text-[11px] text-slate-600 leading-snug">
+                All Premium features: Daily Food &amp; Calories, custom per-client plans, media &amp; voice notes.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
+              <p className="font-bold text-slate-900">Scale · ₹500/mo</p>
+              <p className="font-semibold text-slate-700">21 to 100 clients</p>
+              <p className="text-[11px] text-slate-500 leading-snug">
+                All Premium features included for growing coaching businesses.
+              </p>
+            </div>
+          </div>
         </div>
 
         <p className="text-center text-xs text-slate-400">

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Search,
   Plus,
@@ -8,6 +10,8 @@ import {
   X,
   UserCheck,
   ShieldBan,
+  Crown,
+  Lock,
 } from "lucide-react";
 import { useCoachStore } from "@/context/CoachStore";
 import { NICHE_PACKS } from "@/data/mockData";
@@ -22,9 +26,11 @@ const CATEGORY_LABELS: Record<NicheId, string> = {
 };
 
 function CoachClientsDashboard() {
+  const router = useRouter();
   const {
     clients,
     checkIns,
+    billing,
     addClient,
     setClientOnboarding,
     setActiveNiche,
@@ -69,6 +75,32 @@ function CoachClientsDashboard() {
   const pendingApprovalCount = clients.filter((c) => c.onboarded === false).length;
   const pendingUpdatesCount = checkIns.filter((c) => c.status === "pending").length;
 
+  const onboardedClientsCount = clients.filter((c) => c.onboarded !== false).length;
+  const maxClients = billing?.maxClients ?? 2;
+  const activeClientCount = billing?.activeClientCount ?? onboardedClientsCount;
+  const isAtClientLimit = activeClientCount >= maxClients;
+
+  const flashClientLimitPricing = () => {
+    router.push("/coach/pricing?reason=client_limit");
+  };
+
+  const handleOpenAddClient = () => {
+    if (isAtClientLimit) {
+      flashClientLimitPricing();
+      return;
+    }
+    setCreateError(null);
+    setShowAddModal(true);
+  };
+
+  const handleApproveClient = (clientId: string) => {
+    if (isAtClientLimit) {
+      flashClientLimitPricing();
+      return;
+    }
+    setClientOnboarding(clientId, true);
+  };
+
   const selectedClient: ClientProfile | undefined = clients.find(
     (c) => c.id === selectedClientId
   );
@@ -102,6 +134,12 @@ function CoachClientsDashboard() {
       setShowAddModal(false);
       setSelectedClientId(created.id);
     } catch (err) {
+      const apiErr = err as Error & { status?: number; code?: string };
+      if (apiErr?.status === 402 || apiErr?.code === "CLIENT_LIMIT_REACHED") {
+        setShowAddModal(false);
+        router.push("/coach/pricing?reason=client_limit");
+        return;
+      }
       setCreateError(err instanceof Error ? err.message : "Could not onboard client");
     }
   };
@@ -141,13 +179,91 @@ function CoachClientsDashboard() {
         </div>
 
         <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition self-start sm:self-auto"
+          onClick={handleOpenAddClient}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition self-start sm:self-auto ${
+            isAtClientLimit
+              ? "bg-indigo-600 hover:bg-indigo-700"
+              : "bg-slate-900 hover:bg-slate-800"
+          }`}
         >
-          <Plus className="h-4 w-4" />
+          {isAtClientLimit ? (
+            <Crown className="h-4 w-4" />
+          ) : (
+            <Plus className="h-4 w-4" />
+          )}
           Onboard New Client
         </button>
       </div>
+
+      {/* Live Plan Usage & Freemium Info Strip */}
+      {billing && (
+        <div
+          className={`rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            isAtClientLimit
+              ? "border-amber-200 bg-amber-50/80"
+              : !billing.premiumUnlocked
+                ? "border-slate-200 bg-white"
+                : "border-indigo-200/80 bg-indigo-50/40"
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-2.5 text-xs">
+            <div
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                isAtClientLimit
+                  ? "bg-amber-100 text-amber-700"
+                  : billing.premiumUnlocked
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {billing.premiumUnlocked ? (
+                <Crown className="h-4 w-4" />
+              ) : (
+                <Lock className="h-4 w-4" />
+              )}
+            </div>
+            <div>
+              <p className="font-semibold text-slate-900">
+                {billing.planInfo.name} Plan ({billing.planInfo.billingLabel}) ·{" "}
+                <span className={isAtClientLimit ? "text-amber-700" : "text-indigo-700"}>
+                  {billing.activeClientCount} / {billing.maxClients} clients used
+                </span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {isAtClientLimit
+                  ? "Limit reached — upgrade to Pro (₹250/mo for 20 clients) or Scale (₹500/mo for 100 clients) to add more."
+                  : !billing.premiumUnlocked
+                    ? "Freemium includes max 2 clients & basic features. Upgrade for Daily Food/Calories, custom plans & attachments."
+                    : "All Premium features unlocked — Daily Food & Calories, custom per-client plans, media & voice notes."}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {billing.plan !== "scale" && (
+              <Link
+                href={
+                  billing.plan === "free"
+                    ? "/coach/checkout?plan=pro"
+                    : "/coach/checkout?plan=scale"
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+              >
+                <Crown className="h-3.5 w-3.5" />
+                {billing.plan === "free"
+                  ? "Upgrade (₹250/mo)"
+                  : "Upgrade to Scale (₹500/mo)"}
+              </Link>
+            )}
+            <Link
+              href="/coach/pricing"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              View Plans
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Search + Category / Pending Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -256,7 +372,7 @@ function CoachClientsDashboard() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setClientOnboarding(client.id, true);
+                        handleApproveClient(client.id);
                       }}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
                     >

@@ -33,6 +33,7 @@ export function initSchema() {
       niche TEXT NOT NULL DEFAULT 'fitness',
       handle TEXT NOT NULL DEFAULT '@coach',
       bio TEXT NOT NULL DEFAULT '',
+      plan TEXT NOT NULL DEFAULT 'free',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -44,6 +45,7 @@ export function initSchema() {
 
     CREATE TABLE IF NOT EXISTS programs (
       id TEXT PRIMARY KEY,
+      coach_id TEXT NOT NULL DEFAULT '',
       niche TEXT NOT NULL,
       title TEXT NOT NULL,
       duration_weeks INTEGER NOT NULL DEFAULT 8,
@@ -220,9 +222,34 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS coach_payments (
+      id TEXT PRIMARY KEY,
+      coach_id TEXT NOT NULL,
+      plan TEXT NOT NULL,
+      amount_inr INTEGER NOT NULL,
+      amount_paise INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      razorpay_order_id TEXT NOT NULL UNIQUE,
+      razorpay_payment_id TEXT,
+      razorpay_signature TEXT,
+      status TEXT NOT NULL DEFAULT 'created',
+      failure_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      paid_at TEXT,
+      FOREIGN KEY (coach_id) REFERENCES users(id) ON DELETE CASCADE
+    );
   `);
 
   // Safe migrations for any existing DB files
+  const userCols = db.prepare("PRAGMA table_info(users)").all() as { name: string }[];
+  if (!userCols.some((c) => c.name === "plan")) {
+    db.exec("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free';");
+  }
+  const progCols = db.prepare("PRAGMA table_info(programs)").all() as { name: string }[];
+  if (!progCols.some((c) => c.name === "coach_id")) {
+    db.exec("ALTER TABLE programs ADD COLUMN coach_id TEXT NOT NULL DEFAULT '';");
+  }
   const cols = db.prepare("PRAGMA table_info(clients)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "password_hash")) {
     db.exec("ALTER TABLE clients ADD COLUMN password_hash TEXT NOT NULL DEFAULT '';");

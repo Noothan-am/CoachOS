@@ -9,4 +9,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET ?? "coachos-dev-secret-change-in-production",
   dbPath: path.resolve(process.cwd(), process.env.DB_PATH ?? "./data/coachos.db"),
   uploadsDir: path.resolve(process.cwd(), "./uploads"),
+  razorpayKeyId: (process.env.RAZORPAY_KEY_ID ?? "").trim(),
+  razorpayKeySecret: (process.env.RAZORPAY_KEY_SECRET ?? "").trim(),
+  razorpayWebhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET ?? "").trim(),
 };

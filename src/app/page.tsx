@@ -78,8 +78,11 @@ export default function LandingPage() {
                   Coach Portal
                 </h2>
                 <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                  Onboard & approve clients, customize individual plans, review daily
-                  food & calories, and message clients.
+                  Onboard clients, build coaching plans, and manage messaging.{" "}
+                  <strong className="text-slate-700">
+                    Open instant signup with email — no approval needed.
+                  </strong>{" "}
+                  Free up to 2 clients; Pro ₹250/mo (20) &amp; Scale ₹500/mo (100).
                 </p>
               </div>
             </div>
@@ -88,7 +91,7 @@ export default function LandingPage() {
                 /coach/login
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-900 group-hover:translate-x-0.5 transition">
-                Coach Sign In
+                Sign In / Free Sign Up
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </div>

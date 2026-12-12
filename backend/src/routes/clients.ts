@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "../db/database.js";
 import { getAllClients, getClientById } from "../db/queries.js";
+import { getCoachPlanAndUsage } from "./billing.js";
 
 export const clientsRouter = Router();
 
@@ -138,7 +139,7 @@ export function provisionClientInDb(input: z.infer<typeof createClientSchema>, w
 
 clientsRouter.get("/", (req, res) => {
   const niche = typeof req.query.niche === "string" ? req.query.niche : undefined;
-  let clients = getAllClients(niche);
+  let clients = getAllClients(niche, req.user?.userId);
 
   if (typeof req.query.status === "string" && req.query.status !== "all") {
     clients = clients.filter((c) => c.status === req.query.status);
@@ -170,6 +171,19 @@ clientsRouter.post("/", (req, res) => {
     res.status(400).json({ error: "Invalid client payload", details: parsed.error.flatten() });
     return;
   }
+  const coachId = req.user!.userId;
+  const billing = getCoachPlanAndUsage(coachId);
+  if (parsed.data.onboarded !== false && billing.activeClientCount >= billing.maxClients) {
+    res.status(402).json({
+      code: "CLIENT_LIMIT_REACHED",
+      currentPlan: billing.plan,
+      activeClientCount: billing.activeClientCount,
+      maxClients: billing.maxClients,
+      error: `You've reached your ${billing.planInfo.name} limit of ${billing.maxClients} clients. Upgrade to Pro (₹250/mo for 20 clients) or Scale (₹500/mo for 100 clients) to add more.`,
+    });
+    return;
+  }
+
   const existingEmail = db
     .prepare("SELECT id FROM clients WHERE LOWER(email) = ?")
     .get(parsed.data.email.trim().toLowerCase());
@@ -179,9 +193,9 @@ clientsRouter.post("/", (req, res) => {
   }
   const client = provisionClientInDb({
     ...parsed.data,
-    coachId: req.user?.userId ?? "",
+    coachId,
   });
-  res.status(201).json({ client });
+  res.status(201).json({ client, billing: getCoachPlanAndUsage(coachId) });
 });
 
 clientsRouter.patch("/:id", (req, res) => {
@@ -243,11 +257,29 @@ clientsRouter.patch("/:id/onboarding", (req, res) => {
     res.status(400).json({ error: "onboarded boolean is required" });
     return;
   }
-  db.prepare("UPDATE clients SET onboarded = ? WHERE id = ?").run(
-    parsed.data.onboarded ? 1 : 0,
-    req.params.id
-  );
-  res.json({ client: getClientById(req.params.id) });
+
+  const coachId = req.user!.userId;
+  if (parsed.data.onboarded && !existing.onboarded) {
+    const billing = getCoachPlanAndUsage(coachId);
+    if (billing.activeClientCount >= billing.maxClients) {
+      res.status(402).json({
+        code: "CLIENT_LIMIT_REACHED",
+        currentPlan: billing.plan,
+        activeClientCount: billing.activeClientCount,
+        maxClients: billing.maxClients,
+        error: `You've reached your ${billing.planInfo.name} limit of ${billing.maxClients} clients. Upgrade to add more clients.`,
+      });
+      return;
+    }
+  }
+
+  db.prepare(
+    "UPDATE clients SET onboarded = ?, coach_id = CASE WHEN coach_id = '' THEN ? ELSE coach_id END WHERE id = ?"
+  ).run(parsed.data.onboarded ? 1 : 0, coachId, req.params.id);
+  res.json({
+    client: getClientById(req.params.id),
+    billing: getCoachPlanAndUsage(coachId),
+  });
 });
 
 clientsRouter.delete("/:id", (req, res) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Play, RefreshCw, Plus, Trash2, X, Pencil, Check } from "lucide-react";
+import { Play, RefreshCw, Plus, Trash2, X, Pencil, Check, Crown } from "lucide-react";
 import { useCoachStore } from "@/context/CoachStore";
 import { NICHE_PACKS } from "@/data/mockData";
 import { NicheId, ProgramTask } from "@/types/coach";
@@ -11,6 +11,8 @@ function PlansPageInner() {
   const {
     clients,
     programs,
+    billing,
+    openPricingModal,
     createProgram,
     addProgramDay,
     addProgramTask,
@@ -18,6 +20,22 @@ function PlansPageInner() {
     swapProgramTask,
     removeProgramTask,
   } = useCoachStore();
+
+  const isFreePlanAtProgramLimit =
+    billing !== null && !billing.premiumUnlocked && programs.length >= 1;
+
+  const handleOpenNewPlan = () => {
+    if (isFreePlanAtProgramLimit) {
+      openPricingModal({
+        title: "Unlimited Plans is a Premium Feature",
+        reason:
+          "Freemium includes 1 basic coaching plan. Upgrade to Pro (₹250/mo for 20 clients) or Scale (₹500/mo for 100 clients) to create unlimited custom plans and per-client templates.",
+        feature: "Unlimited Custom Plans",
+      });
+      return;
+    }
+    setShowNewPlan(true);
+  };
 
   const [selectedProgramId, setSelectedProgramId] = useState<string>(
     programs[0]?.id ?? ""
@@ -139,11 +157,20 @@ function PlansPageInner() {
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
-            onClick={() => setShowNewPlan(true)}
+            onClick={handleOpenNewPlan}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition"
           >
-            <Plus className="h-4 w-4" />
+            {isFreePlanAtProgramLimit ? (
+              <Crown className="h-4 w-4 text-amber-300" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
             New Plan
+            {isFreePlanAtProgramLimit && (
+              <span className="ml-0.5 rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                PRO
+              </span>
+            )}
           </button>
           {activeProgram && (
             <button
@@ -164,7 +191,7 @@ function PlansPageInner() {
             Create your first workout, study, or coaching plan and assign it to any client.
           </p>
           <button
-            onClick={() => setShowNewPlan(true)}
+            onClick={handleOpenNewPlan}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" />

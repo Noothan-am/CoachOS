@@ -16,6 +16,61 @@ export const API_BASE =
 
 export const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
 
+export type CoachPlanId = "free" | "pro" | "scale";
+
+export interface CoachPlanDefinition {
+  id: CoachPlanId;
+  name: string;
+  priceInr: number;
+  billingLabel: string;
+  maxClients: number;
+  clientRangeLabel: string;
+  premiumFeatures: boolean;
+  badge?: string;
+  description: string;
+  features: string[];
+}
+
+export interface CoachPaymentRecord {
+  id: string;
+  plan: CoachPlanId;
+  amountInr: number;
+  currency: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  status: string;
+  failureReason: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface RazorpayOrderResponse {
+  orderId: string;
+  amount: number;
+  amountInr: number;
+  currency: string;
+  keyId: string;
+  plan: "pro" | "scale";
+  planName: string;
+  maxClients: number;
+  coach: {
+    name: string;
+    email: string;
+  };
+}
+
+export interface BillingStatus {
+  plan: CoachPlanId;
+  planInfo: CoachPlanDefinition;
+  activeClientCount: number;
+  maxClients: number;
+  premiumUnlocked: boolean;
+  razorpayConfigured: boolean;
+  razorpayMode: "live" | "test" | "unconfigured";
+  plans: CoachPlanDefinition[];
+  payments: CoachPaymentRecord[];
+}
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -24,6 +79,7 @@ export interface AuthUser {
   niche: NicheId;
   handle: string;
   bio?: string;
+  plan?: CoachPlanId;
 }
 
 export interface BootstrapResponse {
@@ -33,6 +89,7 @@ export interface BootstrapResponse {
   messages: ChatMessage[];
   packages: StorefrontPackage[];
   officeHours: OfficeHoursConfig;
+  billing?: BillingStatus;
 }
 
 export interface ClientPortalData {
@@ -138,6 +195,38 @@ export const api = {
     }>("/storefront/info", {}, null),
 
   bootstrap: () => request<BootstrapResponse>("/bootstrap"),
+
+  billingStatus: () => request<BillingStatus>("/billing/status"),
+
+  downgradeToFree: () =>
+    request<BillingStatus & { downgraded: boolean }>("/billing/downgrade", {
+      method: "POST",
+    }),
+
+  createRazorpayOrder: (plan: "pro" | "scale") =>
+    request<RazorpayOrderResponse>("/billing/razorpay/create-order", {
+      method: "POST",
+      body: JSON.stringify({ plan }),
+    }),
+
+  verifyRazorpayPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    request<BillingStatus & { verified: boolean; orderId: string; paymentId: string }>(
+      "/billing/razorpay/verify",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  cancelRazorpayOrder: (razorpay_order_id: string, reason?: string) =>
+    request<BillingStatus>("/billing/razorpay/cancel", {
+      method: "POST",
+      body: JSON.stringify({ razorpay_order_id, reason }),
+    }),
 
   login: (email: string, password: string) =>
     request<{ token: string; user: AuthUser }>("/auth/login", {
@@ -623,7 +712,21 @@ export const api = {
       headers,
       body: formData,
     });
-    if (!res.ok) throw new Error("Upload failed");
+    if (!res.ok) {
+      let message = "Upload failed";
+      let code: string | undefined;
+      try {
+        const errBody = await res.json();
+        if (errBody?.error) message = errBody.error;
+        if (errBody?.code) code = errBody.code;
+      } catch {
+        // ignore
+      }
+      const err = new Error(message) as Error & { status?: number; code?: string };
+      err.status = res.status;
+      err.code = code;
+      throw err;
+    }
     return res.json() as Promise<{
       filename: string;
       originalName: string;

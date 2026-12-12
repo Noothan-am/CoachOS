@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db/database.js";
+import { getCoachPlanAndUsage } from "./billing.js";
 
 export const nutritionRouter = Router();
 
@@ -121,8 +122,16 @@ nutritionRouter.get("/:clientId", (req, res) => {
   res.json(getDailyNutrition(clientId, date));
 });
 
-// PUT /api/nutrition/:clientId/target — Coach sets or alters daily calorie/macro targets & note
+// PUT /api/nutrition/:clientId/target — Premium: Coach sets or alters daily calorie/macro targets & note
 nutritionRouter.put("/:clientId/target", (req, res) => {
+  if (req.user?.role === "coach" && !getCoachPlanAndUsage(req.user.userId).premiumUnlocked) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Daily Food & Calories Coaching",
+      error: "Setting & altering client food targets is a Premium feature. Upgrade to Pro (₹250/mo) or Scale (₹500/mo).",
+    });
+    return;
+  }
   const { clientId } = req.params;
   const parsed = targetSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -146,8 +155,16 @@ nutritionRouter.put("/:clientId/target", (req, res) => {
   res.json(getDailyNutrition(clientId, date));
 });
 
-// POST /api/nutrition/:clientId/meals — Coach adds a recommended meal directly to client's day
+// POST /api/nutrition/:clientId/meals — Premium: Coach adds a recommended meal directly to client's day
 nutritionRouter.post("/:clientId/meals", (req, res) => {
+  if (req.user?.role === "coach" && !getCoachPlanAndUsage(req.user.userId).premiumUnlocked) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Daily Food & Calories Coaching",
+      error: "Suggesting and altering daily meals is a Premium feature. Upgrade to Pro (₹250/mo) or Scale (₹500/mo).",
+    });
+    return;
+  }
   const { clientId } = req.params;
   const parsed = createMealSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -175,8 +192,16 @@ nutritionRouter.post("/:clientId/meals", (req, res) => {
   res.status(201).json(getDailyNutrition(clientId, d.logDate));
 });
 
-// PATCH /api/nutrition/:clientId/meals/:mealId — Coach alters food/calories/macros or leaves feedback
+// PATCH /api/nutrition/:clientId/meals/:mealId — Premium: Coach alters food/calories/macros or leaves feedback
 nutritionRouter.patch("/:clientId/meals/:mealId", (req, res) => {
+  if (req.user?.role === "coach" && !getCoachPlanAndUsage(req.user.userId).premiumUnlocked) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Daily Food & Calories Coaching",
+      error: "Altering client meals is a Premium feature. Upgrade to Pro (₹250/mo) or Scale (₹500/mo).",
+    });
+    return;
+  }
   const { clientId, mealId } = req.params;
   const parsed = updateMealSchema.safeParse(req.body);
   if (!parsed.success) {

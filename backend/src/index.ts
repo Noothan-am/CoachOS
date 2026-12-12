@@ -13,6 +13,7 @@ import { storefrontRouter } from "./routes/storefront.js";
 import { uploadsRouter } from "./routes/uploads.js";
 import { clientAuthRouter, portalRouter } from "./routes/portal.js";
 import { nutritionRouter } from "./routes/nutrition.js";
+import { billingRouter } from "./routes/billing.js";
 import { runInactivityScan, systemRouter } from "./routes/system.js";
 import { requireAuth, requireCoachAuth } from "./middleware/auth.js";
 
@@ -33,7 +34,14 @@ app.use(
   })
 );
 app.use(morgan("dev"));
-app.use(express.json({ limit: "2mb" }));
+app.use(
+  express.json({
+    limit: "2mb",
+    verify: (req, _res, buf) => {
+      (req as Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 
 // Serve uploaded form-check clips, progress photos & voice/video replies
 app.use("/uploads", express.static(env.uploadsDir));
@@ -50,6 +58,7 @@ app.use("/api/programs", requireCoachAuth, programsRouter);
 app.use("/api/check-ins", requireCoachAuth, checkInsRouter);
 app.use("/api/messages", requireCoachAuth, messagesRouter);
 app.use("/api/nutrition", requireCoachAuth, nutritionRouter);
+app.use("/api/billing", billingRouter);
 
 // Client-only routes (Blocked for unauthenticated users, Coaches, AND non-onboarded Clients!)
 app.use("/api/portal", portalRouter);

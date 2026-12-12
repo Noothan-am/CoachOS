@@ -2,6 +2,7 @@ import { Router } from "express";
 import multer from "multer";
 import path from "node:path";
 import { env } from "../config/env.js";
+import { getCoachPlanAndUsage } from "./billing.js";
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -26,7 +27,17 @@ const upload = multer({
 
 export const uploadsRouter = Router();
 
-uploadsRouter.post("/", upload.single("file"), (req, res) => {
+uploadsRouter.post("/", (req, res, next) => {
+  if (req.user?.role === "coach" && !getCoachPlanAndUsage(req.user.userId).premiumUnlocked) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Photo & Video Attachments",
+      error: "Sending media attachments is a Premium feature. Upgrade to Pro (₹250/mo) or Scale (₹500/mo).",
+    });
+    return;
+  }
+  next();
+}, upload.single("file"), (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: "No file uploaded (expected field 'file')" });
     return;

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db/database.js";
 import { getAllClients, getAllPrograms, getClientById } from "../db/queries.js";
+import { getCoachPlanAndUsage } from "./billing.js";
 
 export const programsRouter = Router();
 
@@ -56,11 +57,24 @@ const swapTaskSchema = z.object({
 
 programsRouter.get("/", (req, res) => {
   const niche = typeof req.query.niche === "string" ? req.query.niche : undefined;
-  res.json({ programs: getAllPrograms(niche) });
+  res.json({ programs: getAllPrograms(niche, req.user?.userId) });
 });
 
-// POST /api/programs — Create a brand-new plan (optionally assigned directly to a specific client)
+// POST /api/programs — Create a brand-new plan (Freemium allows 1 plan; Pro/Scale unlocks unlimited)
 programsRouter.post("/", (req, res) => {
+  const coachId = req.user!.userId;
+  const billing = getCoachPlanAndUsage(coachId);
+  const existingPrograms = getAllPrograms(undefined, coachId);
+  if (!billing.premiumUnlocked && existingPrograms.length >= 1) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Unlimited Plans & Custom Templates",
+      currentPlan: billing.plan,
+      error: "Freemium includes 1 plan. Upgrade to Pro (₹250/mo) or Scale (₹500/mo) for unlimited custom plans.",
+    });
+    return;
+  }
+
   const parsed = createProgramSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid program payload", details: parsed.error.flatten() });
@@ -73,9 +87,9 @@ programsRouter.post("/", (req, res) => {
   const assigned = d.clientId ? [d.clientId] : [];
 
   db.prepare(`
-    INSERT INTO programs (id, niche, title, duration_weeks, level, assigned_client_ids_json)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(programId, d.niche, d.title.trim(), d.durationWeeks, d.level, JSON.stringify(assigned));
+    INSERT INTO programs (id, coach_id, niche, title, duration_weeks, level, assigned_client_ids_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(programId, coachId, d.niche, d.title.trim(), d.durationWeeks, d.level, JSON.stringify(assigned));
 
   db.prepare(`
     INSERT INTO program_days (id, program_id, day_label, focus, sort_order)
@@ -89,13 +103,25 @@ programsRouter.post("/", (req, res) => {
   res.status(201).json({
     programId,
     dayId,
-    programs: getAllPrograms(),
-    clients: getAllClients(),
+    programs: getAllPrograms(undefined, coachId),
+    clients: getAllClients(undefined, coachId),
   });
 });
 
-// POST /api/programs/:programId/clone — Fork an existing plan into an isolated custom copy for one client
+// POST /api/programs/:programId/clone — Premium feature: Fork an existing plan into an isolated custom copy for one client
 programsRouter.post("/:programId/clone", (req, res) => {
+  const coachId = req.user!.userId;
+  const billing = getCoachPlanAndUsage(coachId);
+  if (!billing.premiumUnlocked) {
+    res.status(402).json({
+      code: "PREMIUM_REQUIRED",
+      feature: "Custom Per-Client Plans",
+      currentPlan: billing.plan,
+      error: "Custom per-client plan copies are a Premium feature. Upgrade to Pro (₹250/mo) or Scale (₹500/mo) to unlock.",
+    });
+    return;
+  }
+
   const { programId } = req.params;
   const parsed = cloneProgramSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -103,7 +129,7 @@ programsRouter.post("/:programId/clone", (req, res) => {
     return;
   }
 
-  const source = getAllPrograms().find((p) => p.id === programId);
+  const source = getAllPrograms(undefined, coachId).find((p) => p.id === programId);
   if (!source) {
     res.status(404).json({ error: "Source program not found" });
     return;
@@ -121,10 +147,11 @@ programsRouter.post("/:programId/clone", (req, res) => {
   const customTitle = parsed.data.title?.trim() || `${firstName}'s Plan (${source.title})`;
 
   db.prepare(`
-    INSERT INTO programs (id, niche, title, duration_weeks, level, assigned_client_ids_json)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO programs (id, coach_id, niche, title, duration_weeks, level, assigned_client_ids_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
     newProgramId,
+    coachId,
     String(source.niche),
     customTitle,
     Number(source.durationWeeks),
@@ -178,8 +205,8 @@ programsRouter.post("/:programId/clone", (req, res) => {
     programId: newProgramId,
     dayIdMap,
     taskIdMap,
-    programs: getAllPrograms(),
-    clients: getAllClients(),
+    programs: getAllPrograms(undefined, coachId),
+    clients: getAllClients(undefined, coachId),
   });
 });
 
@@ -208,7 +235,7 @@ programsRouter.post("/:programId/days", (req, res) => {
     VALUES (?, ?, ?, ?, ?)
   `).run(dayId, programId, parsed.data.dayLabel.trim(), parsed.data.focus.trim(), maxSort.m + 1);
 
-  res.status(201).json({ dayId, programs: getAllPrograms() });
+  res.status(201).json({ dayId, programs: getAllPrograms(undefined, req.user?.userId) });
 });
 
 programsRouter.post("/:programId/days/:dayId/tasks", (req, res) => {
@@ -254,7 +281,7 @@ programsRouter.post("/:programId/days/:dayId/tasks", (req, res) => {
     maxSortRow.max_sort + 1
   );
 
-  res.status(201).json({ taskId: id, programs: getAllPrograms() });
+  res.status(201).json({ taskId: id, programs: getAllPrograms(undefined, req.user?.userId) });
 });
 
 // PATCH /api/programs/:programId/days/:dayId/tasks/:taskId — Inline edit any task fields
@@ -298,7 +325,7 @@ programsRouter.patch("/:programId/days/:dayId/tasks/:taskId", (req, res) => {
     return;
   }
 
-  res.json({ programs: getAllPrograms() });
+  res.json({ programs: getAllPrograms(undefined, req.user?.userId) });
 });
 
 programsRouter.patch("/:programId/days/:dayId/tasks/:taskId/swap", (req, res) => {
@@ -323,7 +350,7 @@ programsRouter.patch("/:programId/days/:dayId/tasks/:taskId/swap", (req, res) =>
     return;
   }
 
-  res.json({ programs: getAllPrograms() });
+  res.json({ programs: getAllPrograms(undefined, req.user?.userId) });
 });
 
 programsRouter.delete("/:programId/days/:dayId/tasks/:taskId", (req, res) => {
@@ -336,5 +363,5 @@ programsRouter.delete("/:programId/days/:dayId/tasks/:taskId", (req, res) => {
     res.status(404).json({ error: "Task not found" });
     return;
   }
-  res.json({ deleted: true, programs: getAllPrograms() });
+  res.json({ deleted: true, programs: getAllPrograms(undefined, req.user?.userId) });
 });

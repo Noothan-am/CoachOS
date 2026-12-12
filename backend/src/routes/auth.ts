@@ -51,8 +51,8 @@ authRouter.post("/register", (req, res) => {
     handle?.trim() || `@${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 
   db.prepare(
-    `INSERT INTO users (id, name, email, password_hash, role, niche, handle, bio)
-     VALUES (?, ?, ?, ?, 'coach', ?, ?, ?)`
+    `INSERT INTO users (id, name, email, password_hash, role, niche, handle, bio, plan)
+     VALUES (?, ?, ?, ?, 'coach', ?, ?, ?, 'free')`
   ).run(id, name.trim(), normalizedEmail, passwordHash, niche, cleanHandle, bio?.trim() ?? "");
 
   const token = signAuthToken({ userId: id, email: normalizedEmail, role: "coach" });
@@ -66,6 +66,7 @@ authRouter.post("/register", (req, res) => {
       niche,
       handle: cleanHandle,
       bio: bio?.trim() ?? "",
+      plan: "free",
     },
   });
 });
@@ -102,13 +103,14 @@ authRouter.post("/login", (req, res) => {
       niche: user.niche,
       handle: user.handle,
       bio: user.bio,
+      plan: user.plan || "free",
     },
   });
 });
 
 authRouter.get("/me", requireCoachAuth, (req, res) => {
   const user = db
-    .prepare("SELECT id, name, email, role, niche, handle, bio FROM users WHERE id = ?")
+    .prepare("SELECT id, name, email, role, niche, handle, bio, plan FROM users WHERE id = ?")
     .get(req.user!.userId);
   if (!user) {
     res.status(404).json({ error: "User not found" });

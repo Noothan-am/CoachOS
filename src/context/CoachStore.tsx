@@ -13,13 +13,20 @@ import {
   StorefrontPackage,
 } from "@/types/coach";
 import { INITIAL_OFFICE_HOURS } from "@/data/mockData";
-import { api, AuthUser } from "@/lib/api";
+import { api, AuthUser, BillingStatus } from "@/lib/api";
 import {
   clearStoredSession,
   getStoredSession,
   SessionRole,
   setStoredSession,
 } from "@/lib/session";
+
+export interface PricingPromptState {
+  open: boolean;
+  title?: string;
+  reason?: string;
+  feature?: string;
+}
 
 interface CoachStoreContextValue {
   authReady: boolean;
@@ -28,6 +35,13 @@ interface CoachStoreContextValue {
   activeNiche: NicheId;
   setActiveNiche: (niche: NicheId) => void;
   authUser: AuthUser | null;
+  billing: BillingStatus | null;
+  pricingPrompt: PricingPromptState;
+  openPricingModal: (opts?: { title?: string; reason?: string; feature?: string }) => void;
+  closePricingModal: () => void;
+  downgradeToFree: () => Promise<void>;
+  refreshBilling: () => Promise<BillingStatus | null>;
+  applyBillingStatus: (next: BillingStatus) => void;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: {
     name: string;
@@ -139,8 +153,11 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
   const [apiStatus, setApiStatus] = useState<"loading" | "connected" | "offline">("loading");
   const [activeNiche, setActiveNiche] = useState<NicheId>("fitness");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [billing, setBilling] = useState<BillingStatus | null>(null);
+  const [pricingPrompt, setPricingPrompt] = useState<PricingPromptState>({
+    open: false,
+  });
 
-  // Strict security: coach data stays EMPTY until authenticated as a Coach!
   const [clients, setClients] = useState<ClientProfile[]>([]);
   const [programs, setPrograms] = useState<CoachingProgram[]>([]);
   const [checkIns, setCheckIns] = useState<CheckInSubmission[]>([]);
@@ -148,8 +165,43 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
   const [packages, setPackages] = useState<StorefrontPackage[]>([]);
   const [officeHours, setOfficeHoursState] = useState<OfficeHoursConfig>(INITIAL_OFFICE_HOURS);
 
+  const openPricingModal = useCallback(
+    (opts?: { title?: string; reason?: string; feature?: string }) => {
+      setPricingPrompt({
+        open: true,
+        title: opts?.title,
+        reason: opts?.reason,
+        feature: opts?.feature,
+      });
+    },
+    []
+  );
+
+  const closePricingModal = useCallback(() => {
+    setPricingPrompt({ open: false });
+  }, []);
+
+  const handlePaywallError = useCallback(
+    (err: unknown): boolean => {
+      const e = err as Error & { status?: number; code?: string };
+      if (e?.status === 402 || e?.code === "CLIENT_LIMIT_REACHED" || e?.code === "PREMIUM_REQUIRED") {
+        openPricingModal({
+          title:
+            e.code === "CLIENT_LIMIT_REACHED"
+              ? "Client Limit Reached — Upgrade to Add More"
+              : "Premium Feature — Upgrade to Unlock",
+          reason: e.message,
+        });
+        return true;
+      }
+      return false;
+    },
+    [openPricingModal]
+  );
+
   const clearCoachData = useCallback(() => {
     setAuthUser(null);
+    setBilling(null);
     setClients([]);
     setPrograms([]);
     setCheckIns([]);
@@ -165,6 +217,7 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
     setMessages(data.messages);
     if (data.packages?.length) setPackages(data.packages);
     if (data.officeHours) setOfficeHoursState(data.officeHours);
+    if (data.billing) setBilling(data.billing);
     setApiStatus("connected");
   }, []);
 
@@ -188,7 +241,6 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
         clearCoachData();
       }
     } else {
-      // Logged in as client: explicitly wipe any coach data from memory!
       clearCoachData();
     }
     setAuthReady(true);
@@ -222,6 +274,7 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
           setMessages(data.messages);
           if (data.packages?.length) setPackages(data.packages);
           if (data.officeHours) setOfficeHoursState(data.officeHours);
+          if (data.billing) setBilling(data.billing);
           setApiStatus("connected");
         })
         .catch(() => {});
@@ -233,6 +286,27 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
       clearInterval(interval);
     };
   }, [sessionRole]);
+
+  const applyBillingStatus = useCallback((next: BillingStatus) => {
+    setBilling(next);
+    setAuthUser((prev) => (prev ? { ...prev, plan: next.plan } : prev));
+  }, []);
+
+  const refreshBilling = useCallback(async () => {
+    try {
+      const next = await api.billingStatus();
+      applyBillingStatus(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, [applyBillingStatus]);
+
+  const downgradeToFree = async () => {
+    const res = await api.downgradeToFree();
+    applyBillingStatus(res);
+    closePricingModal();
+  };
 
   const setOfficeHours: React.Dispatch<React.SetStateAction<OfficeHoursConfig>> = (
     updater
@@ -266,26 +340,36 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
     clearStoredSession();
     setSessionRole(null);
     clearCoachData();
+    closePricingModal();
   };
 
   const addClient: CoachStoreContextValue["addClient"] = async (input) => {
-    const res = await api.createClient({
-      niche: input.niche ?? activeNiche,
-      ...input,
-      onboarded: true,
-    });
-    const fresh = await api.bootstrap();
-    setClients(fresh.clients);
-    setMessages(fresh.messages);
-    return res.client;
+    try {
+      const res = await api.createClient({
+        niche: input.niche ?? activeNiche,
+        ...input,
+        onboarded: true,
+      });
+      const fresh = await api.bootstrap();
+      setClients(fresh.clients);
+      setMessages(fresh.messages);
+      if (fresh.billing) setBilling(fresh.billing);
+      return res.client;
+    } catch (err) {
+      handlePaywallError(err);
+      throw err;
+    }
   };
 
   const setClientOnboarding = async (clientId: string, onboarded: boolean) => {
-    setClients((prev) =>
-      prev.map((c) => (c.id === clientId ? { ...c, onboarded } : c))
-    );
-    const res = await api.setClientOnboarding(clientId, onboarded);
-    setClients((prev) => prev.map((c) => (c.id === clientId ? res.client : c)));
+    try {
+      const res = await api.setClientOnboarding(clientId, onboarded);
+      setClients((prev) => prev.map((c) => (c.id === clientId ? res.client : c)));
+      const b = await api.billingStatus();
+      setBilling(b);
+    } catch (err) {
+      handlePaywallError(err);
+    }
   };
 
   const checkoutStorefront: CoachStoreContextValue["checkoutStorefront"] = async (
@@ -297,6 +381,7 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
       setClients(fresh.clients);
       setMessages(fresh.messages);
       if (fresh.packages?.length) setPackages(fresh.packages);
+      if (fresh.billing) setBilling(fresh.billing);
     }
     return res.client;
   };
@@ -360,7 +445,8 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
       setPrograms(res.programs);
       setClients(res.clients);
       return res.programId;
-    } catch {
+    } catch (err) {
+      handlePaywallError(err);
       return null;
     }
   };
@@ -379,7 +465,8 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
         dayIdMap: res.dayIdMap,
         taskIdMap: res.taskIdMap,
       };
-    } catch {
+    } catch (err) {
+      handlePaywallError(err);
       return null;
     }
   };
@@ -497,6 +584,13 @@ export function CoachStoreProvider({ children }: { children: React.ReactNode }) 
         activeNiche,
         setActiveNiche,
         authUser,
+        billing,
+        pricingPrompt,
+        openPricingModal,
+        closePricingModal,
+        downgradeToFree,
+        refreshBilling,
+        applyBillingStatus,
         login,
         register,
         logout,

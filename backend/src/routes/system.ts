@@ -10,6 +10,7 @@ import {
   getOfficeHours,
 } from "../db/queries.js";
 import { requireCoachAuth } from "../middleware/auth.js";
+import { getCoachPlanAndUsage } from "./billing.js";
 
 export const systemRouter = Router();
 
@@ -53,14 +54,18 @@ systemRouter.get("/health", (_req, res) => {
   });
 });
 
-systemRouter.get("/bootstrap", requireCoachAuth, (_req, res) => {
+systemRouter.get("/bootstrap", requireCoachAuth, (req, res) => {
+  const coachId = req.user!.userId;
+  const coachClients = getAllClients(undefined, coachId);
+  const clientIds = new Set(coachClients.map((c) => c.id));
   res.json({
-    clients: getAllClients(),
-    programs: getAllPrograms(),
-    checkIns: getAllCheckIns(),
-    messages: getAllMessages(),
+    clients: coachClients,
+    programs: getAllPrograms(undefined, coachId),
+    checkIns: getAllCheckIns().filter((ci) => clientIds.has(String(ci.clientId))),
+    messages: getAllMessages().filter((m) => clientIds.has(String(m.clientId))),
     packages: getAllPackages(),
     officeHours: getOfficeHours(),
+    billing: getCoachPlanAndUsage(coachId),
   });
 });
 

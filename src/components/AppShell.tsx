@@ -7,18 +7,20 @@ import {
   Sparkles,
   Users,
   ClipboardList,
+  Crown,
   LogOut,
   Copy,
   Check,
 } from "lucide-react";
 import { useCoachStore } from "@/context/CoachStore";
+import { PricingModal } from "@/components/PricingModal";
 
 const COACH_PATHS = ["/coach", "/programs", "/chat", "/check-ins"];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { sessionRole, authUser, logout, checkIns, clients } =
+  const { sessionRole, authUser, billing, logout, checkIns, clients } =
     useCoachStore();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -55,7 +57,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       label: "Plans",
       icon: ClipboardList,
     },
+    {
+      href: "/coach/pricing",
+      label: "Pricing",
+      icon: Crown,
+    },
   ];
+
+  const isAtClientLimit =
+    billing !== null && billing.activeClientCount >= billing.maxClients;
 
   const handleCopyInviteLink = () => {
     const url = `${window.location.origin}/storefront`;
@@ -93,7 +103,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {coachTabs.map((tab) => {
               const active =
                 pathname === tab.href ||
-                (tab.href === "/coach/plans" && pathname === "/programs");
+                (tab.href === "/coach/plans" && pathname === "/programs") ||
+                (tab.href === "/coach/pricing" && pathname === "/coach/checkout");
               const Icon = tab.icon;
               return (
                 <Link
@@ -118,10 +129,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 relative">
+            {billing && (
+              <Link
+                href="/coach/pricing"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  isAtClientLimit
+                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                    : billing.premiumUnlocked
+                      ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+                title="Manage your CoachOS plan and client limit"
+              >
+                <Crown className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {billing.planInfo.name} · {billing.activeClientCount}/
+                  {billing.maxClients}
+                </span>
+              </Link>
+            )}
+
             <button
               type="button"
               onClick={handleCopyInviteLink}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
             >
               {copiedLink ? (
                 <>
@@ -158,7 +189,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <p className="text-[11px] text-slate-500">
                       {authUser?.email ?? "Coach Account"}
                     </p>
+                    {billing && (
+                      <p className="mt-1 text-[11px] font-semibold text-indigo-600">
+                        {billing.planInfo.name} ({billing.planInfo.billingLabel}) ·{" "}
+                        {billing.activeClientCount}/{billing.maxClients} clients
+                      </p>
+                    )}
                   </div>
+                  <Link
+                    href="/coach/pricing"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Crown className="h-3.5 w-3.5 text-indigo-600" />
+                    Plans &amp; Upgrade
+                  </Link>
                   <button
                     onClick={handleSignOut}
                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
@@ -176,6 +221,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         {children}
       </main>
+
+      {/* Global Coach Pricing & Paywall Modal */}
+      <PricingModal />
     </div>
   );
 }

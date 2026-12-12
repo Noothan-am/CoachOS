@@ -71,14 +71,29 @@ export function formatClientRow(row: Record<string, unknown>) {
   };
 }
 
-export function getAllClients(niche?: string) {
-  const rows = niche
-    ? (db
-        .prepare("SELECT * FROM clients WHERE niche = ? ORDER BY created_at DESC, rowid ASC")
-        .all(niche) as Record<string, unknown>[])
-    : (db
-        .prepare("SELECT * FROM clients ORDER BY created_at DESC, rowid ASC")
-        .all() as Record<string, unknown>[]);
+export function getAllClients(niche?: string, coachId?: string) {
+  let rows: Record<string, unknown>[];
+  if (coachId && niche) {
+    rows = db
+      .prepare(
+        "SELECT * FROM clients WHERE (coach_id = ? OR coach_id = '') AND niche = ? ORDER BY created_at DESC, rowid ASC"
+      )
+      .all(coachId, niche) as Record<string, unknown>[];
+  } else if (coachId) {
+    rows = db
+      .prepare(
+        "SELECT * FROM clients WHERE (coach_id = ? OR coach_id = '') ORDER BY created_at DESC, rowid ASC"
+      )
+      .all(coachId) as Record<string, unknown>[];
+  } else if (niche) {
+    rows = db
+      .prepare("SELECT * FROM clients WHERE niche = ? ORDER BY created_at DESC, rowid ASC")
+      .all(niche) as Record<string, unknown>[];
+  } else {
+    rows = db
+      .prepare("SELECT * FROM clients ORDER BY created_at DESC, rowid ASC")
+      .all() as Record<string, unknown>[];
+  }
 
   return rows.map(formatClientRow);
 }
@@ -90,10 +105,23 @@ export function getClientById(id: string) {
   return row ? formatClientRow(row) : null;
 }
 
-export function getAllPrograms(niche?: string) {
-  const progRows = niche
-    ? (db.prepare("SELECT * FROM programs WHERE niche = ?").all(niche) as Record<string, unknown>[])
-    : (db.prepare("SELECT * FROM programs").all() as Record<string, unknown>[]);
+export function getAllPrograms(niche?: string, coachId?: string) {
+  let progRows: Record<string, unknown>[];
+  if (coachId && niche) {
+    progRows = db
+      .prepare("SELECT * FROM programs WHERE (coach_id = ? OR coach_id = '') AND niche = ?")
+      .all(coachId, niche) as Record<string, unknown>[];
+  } else if (coachId) {
+    progRows = db
+      .prepare("SELECT * FROM programs WHERE (coach_id = ? OR coach_id = '')")
+      .all(coachId) as Record<string, unknown>[];
+  } else if (niche) {
+    progRows = db
+      .prepare("SELECT * FROM programs WHERE niche = ?")
+      .all(niche) as Record<string, unknown>[];
+  } else {
+    progRows = db.prepare("SELECT * FROM programs").all() as Record<string, unknown>[];
+  }
 
   const daysStmt = db.prepare(
     "SELECT * FROM program_days WHERE program_id = ? ORDER BY sort_order ASC"

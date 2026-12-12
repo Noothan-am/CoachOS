@@ -6,6 +6,7 @@ import { db, initSchema } from "./database.js";
 export function clearAllDatabaseTables() {
   initSchema();
   db.exec(`
+    DELETE FROM coach_payments;
     DELETE FROM food_logs;
     DELETE FROM nutrition_targets;
     DELETE FROM subscriptions;
